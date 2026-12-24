@@ -1,3 +1,4 @@
+import { ui } from '../main.js';
 import { $, I18n, LOCALE, PREVIEW, alarmWake, api, bridge, buildLayout, buzz, cfg, cfgVersion, chime, clockPeriod, configMark, configReadSince, eInk, fmtClock, fmtDur, fmtTime, h, en, haptic, icon, idle, labelled, loadConfig, localWriteStored, pad, r1, rich, store, t, tick, toast, tp } from '../main.js';
 import { W } from '../registry.js';
 import { dialEl, lines } from './helpers.js';
@@ -382,7 +383,7 @@ W.quote = {
   needs: ['tick'],
   create(box, { o }) {
     const custom = lines(o.quotes, []).map((l) => { const i = l.lastIndexOf(' — '); return i > 0 ? [l.slice(0, i), l.slice(i + 3)] : [l, '']; });
-    const list = custom.length ? custom : QUOTES;
+    const list = custom.length ? custom : QUOTES.map(([quote, author]) => [ui(quote), ui(author)]);
     const mins = Math.max(1, Number(o.minutes) || 30);
     const q = h('div', 'qt-q'), a = h('div', 'qt-a');
     const mark = h('div', 'qt-mark', '“');
@@ -680,11 +681,18 @@ W.checklist = {
 
 // The time in words, to the nearest five minutes ("quarter past ten").
 const NUM_WORDS = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
+const HORAS = ['doze', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze'];
+const MINUTOS = ['cinco', 'dez', 'quinze', 'vinte', 'vinte e cinco', 'trinta', 'trinta e cinco', 'quarenta', 'quarenta e cinco', 'cinquenta', 'cinquenta e cinco'];
 export function timeInWords(d) {
   const total = d.getHours() * 60 + d.getMinutes();
   const r = Math.round(total / 5) * 5;
   const exact = r === total, over = total > r;
   const m = r % 60, hr = Math.floor(r / 60) % 24;
+  if (LOCALE === 'pt-BR') {
+    const hour = hr === 0 ? 'meia-noite' : hr === 12 ? 'meio-dia' : `${HORAS[hr % 12]} ${hr % 12 === 1 ? 'hora' : 'horas'}`;
+    const lead = exact ? (hr === 0 || hr === 12 || hr % 12 === 1 ? 'é' : 'são') : over ? 'passou de' : 'quase';
+    return { lead, main: m ? [hour, 'e', MINUTOS[m / 5 - 1]] : [hour] };
+  }
   const hourName = (x) => NUM_WORDS[x % 12];
   const minutes = { 5: 'five', 10: 'ten', 15: 'quarter', 20: 'twenty', 25: 'twenty-five', 30: 'half' };
   let main;

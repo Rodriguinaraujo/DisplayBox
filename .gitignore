@@ -60,3 +60,14 @@ __pycache__/
 acp-sessions/
 !/.wrongstack/
 !/.wrongstack/project.json
+
+# DisplayBox local state and credentials
+.env
+.env.*
+!.env.example
+config.json
+config.json.bak
+*.pfx
+*.pem
+*.key
+__pycache__/

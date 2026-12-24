@@ -8,7 +8,16 @@ namespace PhoneBox.Agent;
 /// <summary>File locations. The install folder is replaced on update; settings and logs are kept.</summary>
 public static class AppPaths
 {
+#if DISPLAYBOX
+    public const string AppName = "DisplayBox";
+    public static bool IsDisplayBox => true;
+    public static readonly string LocalDir = Environment.GetEnvironmentVariable("DISPLAYBOX_DATA_DIR") is { Length: > 0 } dataDir
+        ? Path.GetFullPath(dataDir)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+    public static readonly string ConfigDir = LocalDir;
+#else
     public const string AppName = "PhoneBox";
+    public static bool IsDisplayBox => false;
 
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
     private static string Xdg(string variable, string fallback) =>
@@ -27,6 +36,7 @@ public static class AppPaths
         OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
         : OperatingSystem.IsMacOS() ? Path.Combine(Home, "Library", "Application Support")
         : Xdg("XDG_DATA_HOME", Path.Combine(".local", "share")), AppName);
+#endif
 
     public static readonly string ConfigPath = Path.Combine(ConfigDir, "config.json");
     public static readonly string LogPath = Path.Combine(LocalDir, "agent.log");

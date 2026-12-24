@@ -11,6 +11,11 @@
 try { const t = localStorage.getItem('pb-color-scheme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) {}
 </script>
 <style>
+html[data-displaybox] :is(#phone, #restartBtn, #langSel, [data-i18n="s.webhooks.otherMachines"], #whLan),
+html[data-displaybox] .field:has(#displayLangSel),
+html[data-displaybox] .card:has(h3:is([data-i18n="s.kiosk.title"], [data-i18n="s.battery.title"],
+  [data-i18n="s.claude.title"], [data-i18n="s.conn.title"], [data-i18n="s.phones.title"],
+  [data-i18n="s.wifi.title"], [data-i18n="s.updates.title"])) { display: none !important; }
 :root {
   --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e3e6eb; --text: #14171c; --muted: #666d7a;
   --accent: #0f9d8a; --accent-ink: #ffffff; --danger: #dc2626; --ok: #16a34a; --warn: #d97706;
@@ -2140,6 +2145,9 @@ codex</pre>
 // Declared before any other top-level statement runs: when the saved stage is "live", setStage() below calls
 // applyEditorScreen(), which reads t(), and the preview-ready listener reads these frames, so a declaration further
 // down the file would be in its temporal dead zone and the whole settings script would stop.
+const displayBox = document.documentElement.hasAttribute('data-displaybox');
+const portuguese = window.DisplayBoxPortuguese;
+const ui = (label) => portuguese?.tr(label) ?? label;
 const t = (k, v) => (window.PhoneBoxI18n ? window.PhoneBoxI18n.t(k, v) : k);
 const tc = (s) => (window.PhoneBoxI18n?.tc ? window.PhoneBoxI18n.tc(s) : s);
 let appearancePreviewFrame = null, appearancePreviewReady = false, appearancePreviewObserver = null;
@@ -2151,9 +2159,9 @@ const h = (tag, attrs = {}, ...kids) => {
     else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (v === true) e.setAttribute(k, '');
-    else if (v !== false && v != null) e.setAttribute(k, v);
+    else if (v !== false && v != null) e.setAttribute(k, ['title', 'placeholder', 'aria-label'].includes(k) ? ui(v) : v);
   }
-  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(attrs.class === 'pt-name' ? k : ui(k)));
   return e;
 };
 
@@ -2406,7 +2414,7 @@ let guideResumeSince = 0;
 // ---------------------------------------------------------------- helpers
 function toast(msg, err = false) {
   const t = $('toast');
-  t.textContent = msg;
+  t.textContent = ui(msg);
   t.className = 'toast on' + (err ? ' err' : '');
   clearTimeout(toast.t);
   t.setAttribute('role', err ? 'alert' : 'status');
@@ -2669,10 +2677,10 @@ function widgetSummary(w) {
   const choice = (key) => { const def = d.options.find((x) => x.key === key); const v = optVal(w, def || { key }); return String(def?.choices?.find((c) => String(c[0]) === String(v))?.[1] ?? v ?? ''); };
   switch (w.type) {
     case 'stat': case 'gauge': return choice('metric');
-    case 'chart': return (o.metrics || ['cpu']).join(' + ');
+    case 'chart': return (o.metrics || ['cpu']).map((metric) => displayBox ? (d.options.find((opt) => opt.key === 'metrics')?.choices.find(([id]) => id === metric)?.[1] ?? metric) : metric).join(' + ');
     case 'forecast': return choice('mode');
-    case 'push': return 'key: ' + (o.key || '?');
-    case 'command': return o.title || 'Command';
+    case 'push': return ui('key:') + ' ' + (o.key || '?');
+    case 'command': return o.title || ui('Command');
     case 'note': return (o.text || '').split('\n')[0];
     case 'label': return o.text || '';
     case 'countdown': return o.label || '';
@@ -2700,7 +2708,7 @@ function widgetSummary(w) {
       const list = getStackItems(w, { key: 'widgets', default: d.options?.find((x) => x.key === 'widgets')?.default });
       const activeCount = list.filter((item) => item.enabled !== false).length;
       const names = list.map((item) => widgetDef(item.type)?.name || item.type).filter(Boolean);
-      return `${activeCount}/${list.length} active (${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}) · ${o.interval ?? 10}s`;
+      return `${activeCount}/${list.length} ${ui('active')} (${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}) · ${o.interval ?? 10}s`;
     }
     default: return '';
   }
@@ -8776,6 +8784,7 @@ function applyLanguageUi(langPref) {
   const I18n = window.PhoneBoxI18n;
   if (!I18n) return;
   I18n.setLang(langPref || 'auto');
+  if (displayBox) document.getElementById('langSel').closest('label').hidden = true;
   localizeCatalog();
   I18n.populateSelect($('langSel'), true);
   I18n.populateSelect($('displayLangSel'), true);
@@ -9464,6 +9473,7 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
 
 function renderSettings() {
   fillDefaults();
+  portuguese?.localizePageTitles(cfg.pages);
   // the saved language must be active before the first render: the settings page is built in JavaScript, so a browser
   // in English that has display.language = "vi" would otherwise render every editor in English and never rebuild them
   if (window.PhoneBoxI18n) applyLanguageUi(cfg.display?.language || 'auto');

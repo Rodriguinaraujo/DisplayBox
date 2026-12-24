@@ -17753,6 +17753,62 @@
 
   delete window.PhoneBoxLocaleData;
 
+  const displayBox = globalThis.document?.documentElement?.hasAttribute?.('data-displaybox');
+  if (displayBox) Object.assign(STRINGS['pt-BR'], {
+    'panel.pcNotConnected': 'PC desconectado',
+    'panel.connecting': 'Conectando…',
+    'panel.overviewHint': 'Selecione uma página para exibi-la',
+    'panel.end': 'Encerrar',
+    'panel.endAll': 'Encerrar todos',
+    'panel.endAllN': 'Encerrar {n}',
+    'w.loading': 'Carregando…',
+    'w.weatherUnavailable': 'Previsão do tempo indisponível',
+    'w.noMediaSelected': 'Nenhum reprodutor selecionado',
+    'w.notConnected': 'Desconectado',
+    'w.discord.notInChannel': 'Fora de um canal de voz',
+    'w.discord.turnOn': 'Ative o Discord em Configurações › Geral',
+    'w.discord.failed': 'O Discord não executou o comando',
+    'w.discord.otherServer': 'Outro servidor',
+    'w.discord.channel': '{n} canal',
+    'w.discord.channels': '{n} canais',
+    's.save': 'Salvar',
+    's.revert': 'Desfazer alterações',
+    's.savedToast': 'Configurações salvas. O painel será atualizado.',
+    's.couldNotSave': 'Não foi possível salvar',
+    's.pages.layout': 'Layout',
+    's.pages.livePreview': 'Prévia ao vivo',
+    's.pages.lead': 'Organize os widgets na grade de 12 × 6. Selecione uma página, ajuste o layout e confira na prévia.',
+    's.shortcuts.lead': 'Configure as ações para os widgets de atalhos. Arraste os botões para reordená-los.',
+    's.rules.lead': 'Crie regras para reagir a eventos no PC. Escolha uma condição e uma ação para o painel.',
+    's.weather.title': 'Previsão do tempo',
+    's.general.lead': 'Configure a previsão do tempo, o modo noturno e a aparência da tela.',
+    's.weather.searchCity': 'Buscar cidade',
+    's.weather.searchBtn': 'Buscar',
+    's.searching': 'Buscando…',
+    's.appearance.showPreview': 'Mostrar prévia ao vivo',
+    's.appearance.hidePreview': 'Ocultar prévia ao vivo',
+    's.appearance.reset': 'Restaurar aparência',
+    's.weather.searchPlaceholder': 'Ex.: São Paulo, Curitiba…',
+    's.ping.label': 'Servidor consultado a cada cinco segundos (em branco = desativado)',
+    's.oled.pixelShift': 'Mover o painel alguns pixels a cada dois minutos',
+    's.oled.idleDim': 'Reduzir o brilho após (minutos de inatividade, 0 = nunca)',
+    's.obs.password': 'Senha',
+    's.night.enable': 'Escurecer a tela à noite e mostrar apenas o relógio',
+    's.display.title': 'Tela',
+    's.display.theme.default': 'Padrão',
+    's.quotas.title': 'Limites de IA e CodexBar',
+    's.webhooks.lead': 'Envie dados e notificações ao painel por webhooks. Os valores permanecem disponíveis ao reiniciar.',
+    's.webhooks.deleteAll': 'Excluir todos',
+    's.adv.lead': 'Edite as configurações em JSON. Use Aplicar JSON para carregar no formulário e Salvar para gravar.',
+    's.adv.download': 'Baixar configurações',
+    's.adv.upload': 'Carregar arquivo…',
+    's.discord.title': 'Discord',
+    's.discord.enable': 'Conectar ao aplicativo Discord deste PC',
+    's.discord.hint': 'Crie um aplicativo no portal de desenvolvedores do Discord. Adicione http://127.0.0.1 aos redirecionamentos OAuth2 e copie o ID e o segredo do cliente.',
+    's.discord.clientId': 'ID do cliente',
+    's.discord.clientSecret': 'Segredo do cliente',
+  });
+
   let pref = 'auto';
   let active = 'en';
   // The user's corrections (Settings › System › Translations), by language and key: dictionary keys as they are, catalog
@@ -17765,6 +17821,7 @@
   } catch (_) {}
 
   function resolveLang(p) {
+    if (displayBox) return 'pt-BR';
     const explicit = typeof p === 'string' && BY_CODE_LOWER.get(p.toLowerCase());
     if (explicit) return explicit;
     const navs = Array.isArray(navigator.languages) && navigator.languages.length
@@ -17822,7 +17879,9 @@
         s = s.split(`{${k}}`).join(text && BY_CODE.get(active).dir === 'rtl' ? '\u2068' + text + '\u2069' : text);
       }
     }
-    return s;
+    return displayBox ? s.replace(/ecrã(s)?/gi, (word, plural) => word.startsWith('E') ? (plural ? 'Telas' : 'Tela') : (plural ? 'telas' : 'tela'))
+      .replace(/\bdefinições\b/g, 'configurações').replace(/\bficheiro(s)?\b/g, (_, plural) => plural ? 'arquivos' : 'arquivo')
+      .replace(/\btelefone(s)?\b/g, (_, plural) => plural ? 'celulares' : 'celular') : s;
   }
 
   /** Translate a catalog string (a widget or template name, description, option label or choice) by its

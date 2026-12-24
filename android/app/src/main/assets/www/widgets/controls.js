@@ -1,3 +1,4 @@
+import { ui } from '../main.js';
 import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
@@ -85,7 +86,7 @@ async function micsOn() {
 }
 function slider(label, send, max = 100) {
   const input = h('input', 'deck-slider'); input.type = 'range'; input.min = 0; input.max = max; input.step = 1;
-  input.setAttribute('aria-label', label);
+  input.setAttribute('aria-label', ui(label));
   const number = h('output', 'deck-value');
   let editing = false;
   // the track's filled part (style.css reads --p); min and max may be changed by the caller after creation

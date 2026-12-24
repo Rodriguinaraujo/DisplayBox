@@ -61,12 +61,12 @@ var configRanBefore = UsbTrust.RanBefore(configPath);
 if (!args.Contains("--config")) AppPaths.EnsureConfig();
 AppPaths.RestrictConfig(configPath);
 var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
-configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
+if (!AppPaths.IsDisplayBox) configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
 var lanCfg = configStore.Get().Lan;
 // a port Windows reserves or another program holds would stop the whole agent when it starts listening: Wi-Fi stays off
 // instead, and Settings says why (/api/lan "portProblem")
 var lanPortProblem = lanCfg.Enabled && lanCfg.Port != Port ? Lan.PortProblem(lanCfg.Port) : null;
-var lanCert = lanCfg.Enabled && lanCfg.Port != Port && lanPortProblem is null ? Lan.Certificate(configDir) : null;
+var lanCert = !AppPaths.IsDisplayBox && lanCfg.Enabled && lanCfg.Port != Port && lanPortProblem is null ? Lan.Certificate(configDir) : null;
 var activeLanPort = lanCert is not null ? lanCfg.Port : (int?)null;
 // USB uses the same certificate as Wi-Fi; the agent hands its fingerprint to the app over adb (see UsbLink.cs)
 var usbCert = lanCert ?? Lan.Certificate(configDir);
@@ -96,7 +96,7 @@ builder.WebHost.ConfigureKestrel(k =>
     k.Listen(IPAddress.Loopback, Port, l => l.Use(LocalPeer.Gate(
         () => l.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneBox.Agent.LocalPeer"))));
     // USB: the end of the phone's adb reverse tunnel, on a port of its own, over TLS the app pins, with the app's key
-    k.Listen(IPAddress.Loopback, usb.Port, l => l.UseHttps(usbCert));
+    if (!AppPaths.IsDisplayBox) k.Listen(IPAddress.Loopback, usb.Port, l => l.UseHttps(usbCert));
     // Wi-Fi / Tailscale: HTTPS with a pinned self-signed certificate, token required (see Lan.cs).
     if (lanCert is not null) k.Listen(IPAddress.Any, lanCfg.Port, l => l.UseHttps(lanCert));
 });
@@ -194,9 +194,9 @@ AddMonitor<ClipboardHistory>(builder.Services);
 builder.Services.AddSingleton<AdbAutoConnect>();
 // which phones on the USB cable the agent may set up (Settings › Phone connection › Trust)
 builder.Services.AddSingleton<UsbTrust>();
-AddMonitor<AdbReverse>(builder.Services);
-AddMonitor<SessionLockMonitor>(builder.Services);
-AddMonitor<UpdateService>(builder.Services);
+if (AppPaths.IsDisplayBox) builder.Services.AddSingleton<AdbReverse>(); else AddMonitor<AdbReverse>(builder.Services);
+if (AppPaths.IsDisplayBox) builder.Services.AddSingleton<SessionLockMonitor>(); else AddMonitor<SessionLockMonitor>(builder.Services);
+if (AppPaths.IsDisplayBox) builder.Services.AddSingleton<UpdateService>(); else AddMonitor<UpdateService>(builder.Services);
 AddMonitor<PrivacyMonitor>(builder.Services);
 AddMonitor<CalendarMonitor>(builder.Services);
 AddMonitor<DockerMonitor>(builder.Services);
@@ -225,10 +225,10 @@ builder.Services.AddSingleton<OtherGames>();
 builder.Services.AddSingleton(sp => new LyricsService(sp.GetRequiredService<ConfigStore>(), sp.GetRequiredService<ILogger<LyricsService>>()));
 AddMonitor<BatteryMonitor>(builder.Services);
 AddMonitor<RuleEngine>(builder.Services);
-AddMonitor<ChargeGuard>(builder.Services);
+if (AppPaths.IsDisplayBox) builder.Services.AddSingleton<ChargeGuard>(); else AddMonitor<ChargeGuard>(builder.Services);
 // the phone's microphone into a virtual cable (off by default)
-AddMonitor<PhoneMic>(builder.Services);
-builder.Services.AddHostedService<Tray>();
+if (AppPaths.IsDisplayBox) builder.Services.AddSingleton<PhoneMic>(); else AddMonitor<PhoneMic>(builder.Services);
+if (!AppPaths.IsDisplayBox) builder.Services.AddHostedService<Tray>();
 // #1008: names a background service that failed and stopped the host, for the exit code below
 builder.Services.AddSingleton(sp => new HostFailure(() => sp.GetServices<IHostedService>(), sp.GetRequiredService<ILogger<HostFailure>>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HostFailure>());
@@ -236,9 +236,28 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<HostFailure>());
 var app = builder.Build();
 StateParts.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneBox.Agent.StateParts");
 
+if (AppPaths.IsDisplayBox)
+{
+    app.Use(async (ctx, next) =>
+    {
+        var path = ctx.Request.Path;
+        if (path.StartsWithSegments("/agent/api") || path.StartsWithSegments("/api/pair") || path.StartsWithSegments("/api/lan")
+            || path.StartsWithSegments("/api/phone") || path.StartsWithSegments("/api/phones")
+            || path.StartsWithSegments("/api/charge") || path.StartsWithSegments("/api/update")
+            || path.StartsWithSegments("/api/claude/hook") || path.StartsWithSegments(ClaudeHook.Endpoint))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        await next();
+    });
+    app.MapGet("/api/displaybox", (ConfigStore cfg) => Results.Json(new { name = AppPaths.AppName, configPath = cfg.Path }));
+}
+
+app.MapGet("/api/controls/state", async (ControlDeck deck, CancellationToken ct) => Results.Json(await deck.Snapshot(ct)));
 // The first start of a version with trusted USB phones keeps the phones the agent already used, and, for a moment, those
 // on the cable now (see UsbTrust.Migrate); before any adb round can run
-if (UsbTrust.Migrate(configStore, configExisted, configRanBefore, usb.KnownSerials.Concat(UsbTrust.RememberedSerials(configDir)), usb.IsSerialBlocked,
+if (!AppPaths.IsDisplayBox && UsbTrust.Migrate(configStore, configExisted, configRanBefore, usb.KnownSerials.Concat(UsbTrust.RememberedSerials(configDir)), usb.IsSerialBlocked,
         app.Services.GetRequiredService<ILogger<UsbTrust>>()))
     app.Services.GetRequiredService<UsbTrust>().StartGrace();
 
@@ -589,7 +608,13 @@ app.MapGet("/", () =>
 {
     using var s = AppPaths.Resource("settings.html")!;
     using var r = new StreamReader(s);
-    return Results.Content(r.ReadToEnd(), "text/html; charset=utf-8");
+    var html = r.ReadToEnd();
+    if (AppPaths.IsDisplayBox)
+        html = html.Replace("<html lang=\"en\">", "<html lang=\"pt-BR\" data-displaybox>")
+            .Replace("<head>", "<head><script src=\"/panel/displaybox-pt-br.js\"></script>")
+            .Replace("<title>PhoneBox Settings</title>", "<title>DisplayBox</title>")
+            .Replace("<h1>PhoneBox</h1>", "<h1>DisplayBox</h1>");
+    return Results.Content(html, "text/html; charset=utf-8");
 });
 // The phone's panel (embedded at build time) for the live preview in the layout editor, and for the browser panel on the
 // Wi-Fi port while it is on (#41; the gate serves these files there without a session, see BrowserPanel).
@@ -599,7 +624,16 @@ app.MapGet("/panel/{*file}", (string? file, HttpRequest req) =>
     file = string.IsNullOrEmpty(file) ? "index.html" : file;
     // index.html, main.js, style.css…, the widget modules in widgets/ and the font files in fonts/ (PanelFiles)
     if (PanelFiles.ContentType(file) is not { } type) return Results.NotFound();
-    return AppPaths.Resource("www/" + file) is { } s ? Results.Stream(s, type) : Results.NotFound();
+    if (AppPaths.Resource("www/" + file) is not { } s) return Results.NotFound();
+    if (AppPaths.IsDisplayBox && file == "index.html")
+    {
+        using var reader = new StreamReader(s);
+        var html = reader.ReadToEnd().Replace("<html lang=\"en\">", "<html lang=\"pt-BR\" data-displaybox>")
+            .Replace("<head>", "<head><script src=\"/panel/displaybox-pt-br.js\"></script>")
+            .Replace("<title>PhoneBox</title>", "<title>DisplayBox</title>");
+        return Results.Content(html, type + "; charset=utf-8");
+    }
+    return Results.Stream(s, type);
 });
 // The page that shares a browser tab with a Camera widget (Settings › General › Cameras › Share a tab); local port only
 app.MapGet("/cast", (HttpRequest req) =>
@@ -796,7 +830,7 @@ app.MapGet("/api/info", (AdbReverse adb, ConfigStore cfg, SystemMonitor monitor,
     sensors = new { lhm = monitor.LhmStatus, source = monitor.SensorSource },
     configPath = cfg.Path,
     logPath = AppPaths.LogPath,
-    adb = AdbReverse.FindAdb(cfg.Get().AdbPath),
+    adb = AppPaths.IsDisplayBox ? null : AdbReverse.FindAdb(cfg.Get().AdbPath),
     // USB (adb) or a live stream from the phone in the last few seconds, which covers Wi-Fi / Tailscale too
     connected = ApprovalStore.LinkVia(adb.Connected) is not null,
     via = ApprovalStore.LinkVia(adb.Connected),

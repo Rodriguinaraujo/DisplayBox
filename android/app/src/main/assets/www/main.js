@@ -55,7 +55,10 @@ import './widgets/plugin.js';
 // The panel talks to the PhoneBox agent through "/agent/*", which the Android shell proxies over USB
 // (adb reverse) or Wi-Fi to the computer.
 
-export const API = '/agent/api';
+const displayBox = document.documentElement.hasAttribute('data-displaybox');
+const portuguese = window.DisplayBoxPortuguese;
+export const ui = (label) => portuguese?.tr(label) ?? label;
+export const API = displayBox ? '/api' : '/agent/api';
 // The phone's native proxy only forwards requests that carry this header (or image GETs), so script in a sandboxed
 // Custom HTML widget cannot reach the agent: adding the header to a cross-origin request needs a CORS preflight,
 // which the proxy refuses. See MainActivity.fromPanel.
@@ -1151,6 +1154,11 @@ export const METRICS = {
     } },
 };
 
+if (portuguese) for (const metric of Object.values(METRICS)) {
+  metric.name = ui(metric.name);
+  metric.label = ui(metric.label);
+}
+
 export function metricText(m, s) {
   const v = m.val(s);
   if (m.rate) return fmtRate(v);
@@ -2207,8 +2215,8 @@ export const mediaHtml = () => `
       <span class="vol-slide"><input type="range" class="volr" min="0" max="100" step="1" value="50"><span class="vol-guard" aria-hidden="true"></span></span><span class="vol-val">--</span>
     </div>
   </div>
-  <div class="offline-msg"><b data-i18n="panel.computerNotConnected">${t('panel.computerNotConnected')}</b>
-    <span data-i18n="panel.offlineHelp">${t('panel.offlineHelp')}</span></div>`;
+  <div class="offline-msg"><b data-i18n="${displayBox ? 'panel.displayBoxOffline' : 'panel.computerNotConnected'}">${t(displayBox ? 'panel.displayBoxOffline' : 'panel.computerNotConnected')}</b>
+    <span data-i18n="${displayBox ? 'panel.displayBoxOfflineHelp' : 'panel.offlineHelp'}">${t(displayBox ? 'panel.displayBoxOfflineHelp' : 'panel.offlineHelp')}</span></div>`;
 
 // ---------------------------------------------------------------- quotas
 export const Q_STYLE = {
@@ -5726,6 +5734,7 @@ export async function loadConfig() {
     const previousCharge = cfg.charge;
     const first = cfgVersion === null;
     cfg = { ...DEFAULT_CFG, ...r.config };
+    portuguese?.localizePageTitles(cfg.pages);
     cfgVersion = r.version;
     nightKnown = true;
     appliedConfigRequest = request;
@@ -5877,6 +5886,7 @@ $('offline')?.addEventListener('click', (e) => {
 
 export function setOnline(on) {
   document.body.classList.toggle('offline', !on);
+  if (displayBox) document.body.dataset.displayboxOnline = String(on);
   if (on) { wakeAt = 0; clearInterval(wakeTicker); wakeTicker = 0; }
   wakeRender();
   if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
